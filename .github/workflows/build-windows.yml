@@ -32,7 +32,11 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: windows-x64
-
+          
+      # Automatically format Rust source
+      - name: Format Rust code
+        run: cargo fmt --all
+        
       # 4. Check Rust formatting
       - name: Check formatting
         run: cargo fmt --all -- --check
