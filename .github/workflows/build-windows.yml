@@ -47,7 +47,20 @@ jobs:
 
       # 6. Run tests
       - name: Run tests
-        run: cargo test --locked --target x86_64-pc-windows-msvc
+        shell: pwsh
+        env:
+          RUST_BACKTRACE: full
+        run: |
+          cargo test `
+            --locked `
+            --target x86_64-pc-windows-msvc `
+            --no-fail-fast `
+            -- `
+            --nocapture
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Windows tests failed with exit code $LASTEXITCODE"
+          }
 
       # 7. Build release executable
       - name: Build release
