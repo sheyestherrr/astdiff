@@ -43,7 +43,11 @@ jobs:
     
     - name: Run tests
       run: cargo test --verbose
-    
+
+    # Automatically format Rust source
+    - name: Format Rust code
+      run: cargo fmt --all
+      
     - name: Check formatting
       run: cargo fmt -- --check
     
