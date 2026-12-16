@@ -19,11 +19,45 @@ pub(crate) fn write(path: &Path, parts: &[&[u8]]) -> Result<()> {
         temporary.write_all(part)?;
     }
     temporary.as_file().sync_all()?;
-    temporary
-        .persist(path)
-        .map_err(|error| error.error)
+    persist_with_retry(temporary, path)
         .with_context(|| format!("cannot publish {}", path.display()))?;
+
     Ok(())
+}
+
+fn persist_with_retry(
+    mut temporary: tempfile::NamedTempFile,
+    path: &Path,
+) -> std::io::Result<()> {
+    const MAX_ATTEMPTS: u32 = 6;
+
+    let mut delay_ms = 10u64;
+    let mut attempt = 1u32;
+
+    loop {
+        match temporary.persist(path) {
+            Ok(_) => return Ok(()),
+
+            Err(error) => {
+                let retryable = cfg!(windows)
+                    && error.error.kind() == std::io::ErrorKind::PermissionDenied
+                    && attempt < MAX_ATTEMPTS;
+
+                if !retryable {
+                    return Err(error.error);
+                }
+
+                temporary = error.file;
+
+                std::thread::sleep(
+                    std::time::Duration::from_millis(delay_ms)
+                );
+
+                delay_ms *= 2;
+                attempt += 1;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
