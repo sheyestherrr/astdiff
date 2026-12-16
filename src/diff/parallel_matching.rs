@@ -582,13 +582,14 @@ fn passes_lsh_gate(sig1: &[u64; MINHASH_LANES], sig2: &[u64; MINHASH_LANES]) -> 
     let mut matching = 0usize;
     let mut uncompared = MINHASH_LANES;
 
-    for (block1, block2) in sig1
-        .chunks_exact(LSH_GATE_BLOCK_LANES)
-        .zip(sig2.chunks_exact(LSH_GATE_BLOCK_LANES))
-    {
+    let blocks1 = sig1.as_chunks::<LSH_GATE_BLOCK_LANES>().0;
+    let blocks2 = sig2.as_chunks::<LSH_GATE_BLOCK_LANES>().0;
+    
+    for (block1, block2) in blocks1.iter().zip(blocks2.iter()) {
         matching += block1.iter().zip(block2).filter(|(a, b)| a == b).count();
+    
         uncompared -= LSH_GATE_BLOCK_LANES;
-
+    
         if matching + uncompared < LSH_MIN_MATCHING_LANES {
             return false;
         }
