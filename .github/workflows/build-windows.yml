@@ -1,0 +1,108 @@
+
+name: Build ASTDiff Windows x64
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Test and Build Windows x64
+    runs-on: windows-latest
+
+    steps:
+      # 1. Checkout official ASTDiff source
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # 2. Install Rust MSVC toolchain
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+          components: rustfmt, clippy
+
+      # 3. Cache Cargo dependencies and build files
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-x64
+
+      # 4. Check Rust formatting
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      # 5. Run Clippy
+      - name: Run Clippy
+        run: cargo clippy --locked --target x86_64-pc-windows-msvc -- -D warnings
+
+      # 6. Run tests
+      - name: Run tests
+        run: cargo test --locked --target x86_64-pc-windows-msvc
+
+      # 7. Build release executable
+      - name: Build release
+        run: cargo build --locked --release --target x86_64-pc-windows-msvc
+
+      # 8. Verify executable
+      - name: Verify executable
+        shell: pwsh
+        run: |
+          $exe = "target/x86_64-pc-windows-msvc/release/astdiff.exe"
+
+          if (!(Test-Path $exe)) {
+            throw "astdiff.exe not found"
+          }
+
+          & $exe --help
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Executable verification failed"
+          }
+
+      # 9. Package executable and documentation
+      - name: Package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          New-Item -ItemType Directory -Force dist | Out-Null
+
+          Copy-Item `
+            "target/x86_64-pc-windows-msvc/release/astdiff.exe" `
+            "dist/astdiff.exe"
+
+          Copy-Item README.md, LICENSE -Destination dist/
+
+          Compress-Archive `
+            -Path dist/astdiff.exe, dist/README.md, dist/LICENSE `
+            -DestinationPath dist/astdiff-windows-x64.zip `
+            -Force
+
+          $hash = (
+            Get-FileHash `
+              "dist/astdiff-windows-x64.zip" `
+              -Algorithm SHA256
+          ).Hash.ToLowerInvariant()
+
+          "$hash  astdiff-windows-x64.zip" |
+            Set-Content `
+              -Path dist/astdiff-windows-x64.zip.sha256 `
+              -Encoding ascii
+
+      # 10. Upload build artifacts
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: astdiff-windows-x64
+          path: |
+            dist/astdiff.exe
+            dist/astdiff-windows-x64.zip
+            dist/astdiff-windows-x64.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
